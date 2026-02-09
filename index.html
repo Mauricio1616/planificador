@@ -1,0 +1,1783 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Planificador Académico - Facultad de Humanidades</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Agregamos la librería SheetJS para leer Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Fuentes: Roboto para cuerpo y Playfair Display para títulos (estilo académico) -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            background: #f3f4f6; /* Fondo gris muy claro general */
+            color: #1f2937;
+        }
+
+        h1 {
+            font-family: 'Playfair Display', serif; /* Fuente elegante para el título */
+        }
+
+        /* --- ESTILOS DE LA GRILLA (Modo Pantalla) --- */
+        #schedule-container table {
+            border-collapse: separate; 
+            border-spacing: 0;
+            background: white;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        #schedule-container th {
+            background-color: #1e1b4b; /* Azul marino oscuro */
+            color: white;
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.85rem;
+            letter-spacing: 0.05em;
+            border: 1px solid #312e81;
+            padding: 12px 4px;
+        }
+
+        #schedule-container td {
+            border: 1px solid #e5e7eb; /* Bordes grises suaves */
+            height: 50px;
+            vertical-align: top;
+            transition: all 0.2s;
+        }
+
+        /* Columna de Hora */
+        #schedule-container td:first-child {
+            background-color: #f9fafb;
+            color: #374151;
+            font-weight: 700;
+            font-size: 0.75rem;
+            vertical-align: middle;
+        }
+        
+        /* --- ESTILOS SIDEBAR --- */
+        .sidebar-card {
+            background: white;
+            border: 1px solid #e5e7eb;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        /* Botones de Materias (Estilo Tarjeta Borde Morado) */
+        .subject-button {
+            transition: all 0.2s ease-in-out;
+            border: 1px solid #6366f1; /* Borde Indigo/Morado base */
+            background-color: white;
+            border-radius: 6px;
+            color: #1f2937;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .subject-button::after {
+            /* Simulación del check */
+            content: '✓';
+            position: absolute;
+            top: 5px;
+            right: 8px;
+            color: #10b981; /* Verde */
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .subject-button.selected {
+            border: 2px solid #7c3aed; /* Borde Morado más fuerte */
+            background-color: #f5f3ff; /* Fondo morado muy tenue */
+            box-shadow: 0 2px 4px rgba(124, 58, 237, 0.1);
+        }
+
+        .subject-button.selected::after {
+            opacity: 1;
+        }
+
+        .subject-button:hover {
+            background-color: #f9fafb;
+            transform: translateY(-1px);
+        }
+
+        /* Tabs de Semestres */
+        .tab {
+            background: white;
+            border: 1px solid #d1d5db;
+            color: #4b5563;
+            font-size: 0.8rem;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+        .tab:hover {
+            background-color: #f3f4f6;
+        }
+        .tab.active {
+            background-color: #1e1b4b; /* Azul marino */
+            color: white;
+            border-color: #1e1b4b;
+        }
+
+        /* Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* --- BOTONERA "MIGRAR AULA" (Estilo Pill) --- */
+        .room-pill {
+            background: white;
+            border: 1px solid #d1d5db;
+            border-radius: 12px;
+            padding: 1px 6px;
+            font-size: 0.65rem;
+            color: #4b5563;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            margin-top: 4px;
+            display: inline-block;
+        }
+
+        /* Animación Modal */
+        .modal-animate {
+            animation: slideDown 0.3s ease-out;
+        }
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* --- ESTILOS DE EXPORTACIÓN (MODO IMPRESIÓN/PDF) --- */
+        
+        .export-mode {
+            background-color: white !important;
+            padding: 20px !important;
+            width: fit-content !important;
+            min-width: 100% !important;
+            overflow: visible !important;
+        }
+
+        .export-mode table {
+            width: 100% !important;
+            min-width: 1000px !important; /* Asegurar ancho mínimo para que no se aplasten columnas */
+            border-collapse: collapse !important;
+            border: 1px solid #000 !important;
+            font-family: 'Roboto', sans-serif !important;
+            table-layout: fixed !important; /* Ayuda a distribuir columnas */
+        }
+
+        .export-mode th {
+            background-color: #1e1b4b !important; /* Azul Marino */
+            color: #fff !important;
+            border: 1px solid #000 !important;
+            font-weight: bold !important;
+            font-size: 11px !important;
+            padding: 5px !important;
+        }
+
+        .export-mode td {
+            height: auto !important;
+            min-height: 40px !important;
+            border: 1px solid #ccc !important;
+            vertical-align: middle !important;
+            padding: 4px !important;
+        }
+
+        .export-mode td:first-child {
+            background-color: #f3f4f6 !important;
+            color: #000 !important;
+            font-weight: bold !important;
+            width: 60px !important; /* Columna hora fija */
+            text-align: center !important;
+            font-size: 10px !important;
+            border-right: 2px solid #000 !important;
+        }
+
+        /* Contenido de la celda al exportar */
+        .export-mode .subject-cell-content {
+            overflow: visible !important;
+            height: auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: center !important;
+            padding: 2px !important;
+            border-radius: 4px !important;
+        }
+
+        /* === CORRECCIÓN TEXTO CORTADO === */
+        /* Forzamos a que el texto NO se corte (anulamos el 'truncate' de Tailwind) */
+        .export-mode .truncate {
+            white-space: normal !important; /* Permite salto de línea */
+            overflow: visible !important;
+            text-overflow: clip !important;
+            height: auto !important;
+        }
+        
+        .export-mode .subject-cell-content span {
+             color: #1f2937 !important; 
+             text-shadow: none !important;
+        }
+
+        .export-mode .subject-name {
+            font-size: 10px !important;
+            line-height: 1.2 !important;
+            margin-bottom: 3px !important;
+            font-weight: 800 !important; /* Extra bold */
+            text-transform: uppercase !important;
+        }
+        
+        .export-mode .subject-teacher {
+            font-size: 9px !important;
+            line-height: 1.1 !important;
+            font-style: italic !important;
+            color: #4b5563 !important;
+            margin-bottom: 3px !important;
+        }
+        
+        /* CORRECCIÓN FINAL: Sin fondo y sin borde en el aula al exportar */
+        .export-mode .room-pill {
+            font-size: 9px !important;
+            font-weight: bold !important;
+            background: none !important; /* Sin fondo */
+            border: none !important; /* Sin borde */
+            padding: 0 !important;
+            margin-top: 4px !important;
+            color: #000 !important;
+            font-family: monospace !important;
+            box-shadow: none !important;
+            display: block !important;
+        }
+
+        /* ESTILOS PARA LA PÁGINA DEL MAESTRO EN EL VISOR */
+        .master-page {
+            background: white;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            margin-bottom: 40px;
+            padding: 40px;
+            width: 1123px; /* A4 Landscape pixel width approx */
+            min-height: 794px;
+            margin-left: auto;
+            margin-right: auto;
+            border: 1px solid #e5e7eb;
+        }
+
+    </style>
+</head>
+<body class="p-4 sm:p-6 md:p-8 min-h-screen">
+    
+    <div class="max-w-[1600px] mx-auto">
+        <!-- HEADER ACADÉMICO -->
+        <header class="text-center mb-10 bg-gray-100 py-8 border-b border-gray-200 rounded-lg">
+            <h1 class="text-4xl sm:text-5xl lg:text-6xl font-black text-[#1e1b4b] mb-2 tracking-tight">
+                PLANIFICADOR ACADÉMICO
+            </h1>
+            <h2 class="text-xl sm:text-2xl text-purple-800 italic font-serif opacity-80">
+                Facultad de Humanidades – Carrera de Psicología
+            </h2>
+            <p class="text-gray-500 mt-4 text-sm max-w-2xl mx-auto px-4 leading-relaxed font-light">
+                Herramienta de gestión de horarios. Importa la programación oficial, selecciona tus grupos y exporta tu plan de estudios en formato PDF.
+            </p>
+        </header>
+
+        <div class="flex flex-col lg:flex-row gap-8">
+            <!-- SIDEBAR -->
+            <aside class="lg:w-[350px] flex-shrink-0 space-y-6">
+                
+                <!-- Sección 1: Cargar -->
+                <div class="sidebar-card p-5 rounded-lg border-l-4 border-blue-800">
+                    <h2 class="text-lg font-bold text-blue-900 mb-1 flex items-center gap-2">
+                        <span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">1</span>
+                        CARGAR PROGRAMACIÓN
+                    </h2>
+                    <p class="text-xs text-gray-400 mb-4 pl-8">Archivo Excel (.xlsx / .csv)</p>
+                    
+                    <div class="pl-2">
+                        <label for="excel-input" class="block w-full cursor-pointer bg-white hover:bg-gray-50 text-blue-700 border border-blue-300 font-medium py-2 px-4 rounded text-center text-sm transition shadow-sm mb-2">
+                            <span class="mr-2">📂</span> Seleccionar Archivo
+                        </label>
+                        <input type="file" id="excel-input" accept=".xlsx, .xls, .csv" class="hidden">
+
+                        <button id="download-template-btn" class="w-full text-gray-400 hover:text-gray-600 text-xs py-1 text-center transition mb-2">
+                            ⬇ Descargar plantilla de ejemplo
+                        </button>
+                        
+                        <p id="file-status" class="text-xs text-green-600 font-bold mt-1 hidden text-center border-t border-gray-100 pt-2"></p>
+                        
+                        <!-- Botón Verificar Choques -->
+                        <button id="analyze-conflicts-btn" class="w-full mt-3 bg-yellow-50 hover:bg-yellow-100 text-yellow-700 border border-yellow-300 font-semibold py-2 px-4 rounded transition hidden flex items-center justify-center gap-2 text-sm shadow-sm">
+                            ⚠️ Verificar Choques
+                        </button>
+                        
+                        <!-- NUEVO BOTÓN: DIRECTORIO DOCENTE -->
+                        <button id="teachers-directory-btn" class="w-full mt-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 font-semibold py-2 px-4 rounded transition hidden flex items-center justify-center gap-2 text-sm shadow-sm">
+                            👨‍🏫 Ver Carga Docente
+                        </button>
+
+                        <!-- NUEVO BOTÓN: MAESTRO DE OFERTA -->
+                        <button id="master-offer-btn" class="w-full mt-2 bg-slate-800 hover:bg-slate-900 text-white border border-slate-700 font-semibold py-2 px-4 rounded transition hidden flex items-center justify-center gap-2 text-sm shadow-sm">
+                            📚 Ver Maestro de Oferta
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Sección 2: Asignaturas -->
+                <div class="sidebar-card p-5 rounded-lg border-l-4 border-gray-800 h-[600px] flex flex-col">
+                    <h2 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                        <span class="bg-gray-200 text-gray-700 text-xs px-2 py-1 rounded">2</span>
+                        ASIGNATURAS
+                    </h2>
+                    
+                    <input type="text" id="search-box" placeholder="Filtrar por materia, docente..." class="w-full p-2 mb-4 bg-white border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-700 shadow-inner">
+                    
+                    <!-- Tabs Semestres -->
+                    <div id="tabs-container" class="flex flex-wrap gap-1.5 mb-4 justify-start"></div>
+                    
+                    <!-- Lista de Materias (Scroll) -->
+                    <div id="tab-content" class="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-2">
+                        <p class="text-center text-gray-400 mt-10 text-sm">
+                            Selecciona un semestre o busca una materia.
+                        </p>
+                    </div>
+                </div>
+            </aside>
+            
+            <!-- MAIN CONTENT (SCHEDULE) -->
+            <main class="flex-1 min-w-0">
+                
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="text-sm font-bold text-gray-400 uppercase tracking-widest" id="group-title-indicator">GRUPO 1A</h3> <!-- Placeholder dinámico opcional -->
+                </div>
+
+                <!-- Wrapper para PDF -->
+                <!-- overflow-x-auto permite scroll en pantalla, pero lo quitamos temporalmente al exportar -->
+                <div id="horario-pdf" class="bg-white p-1 rounded-sm overflow-x-auto min-h-[500px]">
+                    <div id="schedule-container">
+                        <table class="w-full min-w-[800px] text-center text-sm">
+                            <thead>
+                                <tr>
+                                    <th class="w-20">HORA</th>
+                                    <th>LUNES</th>
+                                    <th>MARTES</th>
+                                    <th>MIÉRCOLES</th>
+                                    <th>JUEVES</th>
+                                    <th>VIERNES</th>
+                                    <th>SÁBADO</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <!-- Se llena con JS -->
+                                <tr>
+                                    <td colspan="7" class="py-20 text-gray-400 italic">
+                                        Importa tu archivo para ver la grilla académica.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Footer de Acciones -->
+                 <footer class="mt-8 pt-6 border-t border-gray-200 flex flex-wrap justify-between items-center gap-4 bg-white p-4 rounded shadow-sm">
+                    <div class="flex gap-2">
+                         <button id="save-btn" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded border border-gray-300 text-sm">Guardar Progreso</button>
+                        <button id="load-btn" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded border border-gray-300 text-sm">Cargar</button>
+                    </div>
+                    
+                    <div class="flex gap-2">
+                        <button id="export-img-btn" class="px-5 py-2 bg-teal-700 hover:bg-teal-800 text-white font-bold rounded shadow text-sm flex items-center gap-2">
+                             Descargar Imagen
+                        </button>
+                        <button id="export-pdf-btn" class="px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded shadow text-sm flex items-center gap-2">
+                             📄 Descargar PDF
+                        </button>
+                    </div>
+
+                    <button id="clear-all-btn" class="text-red-500 hover:text-red-700 font-medium text-sm px-4">
+                        Limpiar Todo
+                    </button>
+                </footer>
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal Detalle Grupo (Tabla) -->
+    <div id="group-details-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex justify-center items-center hidden z-50 backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-lg shadow-2xl w-full max-w-5xl modal-animate border-t-4 border-blue-600">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="group-details-title" class="text-2xl font-bold text-gray-800 font-serif">Detalle de Grupo</h3>
+                <button id="close-group-details-btn" class="text-gray-400 hover:text-gray-600 text-2xl font-bold">&times;</button>
+            </div>
+            <div id="group-table-capture-area" class="overflow-x-auto max-h-[60vh] custom-scrollbar bg-white p-1">
+                <table class="w-full text-sm text-left border border-gray-300">
+                    <thead class="bg-blue-200 text-gray-800 font-bold uppercase text-xs sticky top-0 shadow-sm">
+                        <tr>
+                            <th class="p-3 border border-gray-400">Sigla</th>
+                            <th class="p-3 border border-gray-400">Materia</th>
+                            <th class="p-3 border border-gray-400">Docente</th>
+                            <th class="p-3 border border-gray-400 text-center">Carga Horaria</th>
+                            <th class="p-3 border border-gray-400 text-center">Aula</th>
+                        </tr>
+                    </thead>
+                    <tbody id="group-details-body" class="bg-white text-gray-700"></tbody>
+                </table>
+            </div>
+            <div class="mt-4 flex justify-between items-center">
+                 <div class="flex gap-2">
+                    <button id="export-group-img-btn" class="px-3 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded text-xs shadow flex items-center gap-1">📸 Imagen</button>
+                    <button id="export-group-pdf-btn" class="px-3 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded text-xs shadow flex items-center gap-1">📄 PDF</button>
+                </div>
+                <button id="close-group-details-footer-btn" class="px-6 py-2 bg-gray-700 hover:bg-gray-600 rounded text-white font-bold text-sm">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Directorio Docente -->
+    <div id="teachers-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex justify-center items-center hidden z-50 backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-lg shadow-2xl w-full max-w-5xl h-[85vh] flex flex-col modal-animate border-t-4 border-indigo-900">
+            <div class="flex justify-between items-center mb-4 border-b border-gray-200 pb-2 flex-shrink-0">
+                <div>
+                    <h3 class="text-2xl font-bold text-indigo-900 font-serif">Directorio Docente</h3>
+                    <p class="text-sm text-gray-500">Consulta la carga académica por profesor</p>
+                </div>
+                <button id="close-teachers-btn" class="text-gray-400 hover:text-gray-600 text-2xl font-bold">&times;</button>
+            </div>
+            <div class="flex flex-col md:flex-row gap-6 flex-1 min-h-0 overflow-hidden">
+                <div class="md:w-1/3 flex flex-col border-r border-gray-100 pr-4 h-full min-h-0">
+                    <input type="text" id="teacher-search" placeholder="Buscar docente..." class="w-full p-2 mb-3 bg-gray-50 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-indigo-500 flex-shrink-0">
+                    <div id="teachers-list" class="overflow-y-auto flex-1 custom-scrollbar space-y-1"></div>
+                </div>
+                <div class="md:w-2/3 flex flex-col bg-gray-50 rounded-lg p-4 overflow-hidden h-full min-h-0">
+                    <div id="teacher-details-header" class="mb-4 hidden flex-shrink-0">
+                        <h4 id="selected-teacher-name" class="text-xl font-bold text-gray-800"></h4>
+                        <p class="text-xs text-gray-500 mt-1">Materias asignadas en el periodo actual</p>
+                    </div>
+                    <div id="teacher-subjects-list" class="overflow-y-auto flex-1 custom-scrollbar space-y-3">
+                        <p class="text-center text-gray-400 mt-20 italic">Selecciona un docente de la lista para ver sus materias.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- NUEVO: Modal VISOR MAESTRO (Viñeta) -->
+    <div id="master-modal" class="fixed inset-0 bg-gray-900 bg-opacity-90 flex justify-center items-center hidden z-50 backdrop-blur-sm">
+        <div class="bg-gray-100 w-full h-full flex flex-col">
+            <!-- Barra de Herramientas -->
+            <div class="bg-gray-900 text-white p-4 flex justify-between items-center shadow-md z-10">
+                <h3 class="text-xl font-bold font-serif text-white flex items-center gap-2">
+                    📚 Maestro de Oferta Completo <span class="text-xs bg-blue-600 px-2 py-1 rounded ml-2">Vista Previa</span>
+                </h3>
+                <div class="flex gap-4">
+                    <button id="download-master-pdf-btn" class="px-6 py-2 bg-green-600 hover:bg-green-700 text-white font-bold rounded shadow flex items-center gap-2 transition">
+                        💾 Descargar PDF
+                    </button>
+                    <button id="close-master-btn" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded shadow transition">
+                        Cerrar
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Contenedor del Documento (Scrollable) -->
+            <div class="flex-1 overflow-y-auto p-8 custom-scrollbar flex justify-center bg-gray-500">
+                <div id="master-container" class="space-y-8">
+                    <!-- Aquí se inyectan las páginas (divs blancos) -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Editar Aula -->
+    <div id="room-modal" class="fixed inset-0 bg-gray-900 bg-opacity-50 flex justify-center items-center hidden z-50 backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-lg shadow-2xl w-96 border-t-4 border-blue-900 modal-animate">
+            <h3 class="text-xl font-serif font-bold text-blue-900 mb-4 border-b pb-2">Asignar Aula</h3>
+            <div id="room-modal-content" class="mb-4 text-sm text-gray-600 space-y-1"></div>
+            <label class="block text-xs font-bold text-gray-500 mb-1 uppercase">Aula / Laboratorio:</label>
+            <input type="text" id="room-input" class="w-full p-2 bg-gray-50 border border-gray-300 rounded text-gray-900 focus:ring-2 focus:ring-blue-500 mb-2" placeholder="Ej: A-21">
+            <p id="room-warning" class="text-xs text-red-500 mb-4 hidden"></p>
+            <div class="space-y-2 mb-6 bg-gray-50 p-3 rounded border border-gray-100">
+                <p class="text-xs text-gray-400 font-bold uppercase mb-2">Aplicar cambios a:</p>
+                <div class="flex items-center">
+                    <input type="radio" name="apply-scope" id="scope-single" value="single" class="w-4 h-4 text-blue-600 bg-white border-gray-300 focus:ring-blue-500" checked>
+                    <label for="scope-single" class="ml-2 text-sm text-gray-700">Solo este horario</label>
+                </div>
+                <div class="flex items-center">
+                    <input type="radio" name="apply-scope" id="scope-subject" value="subject" class="w-4 h-4 text-blue-600 bg-white border-gray-300 focus:ring-blue-500">
+                    <label for="scope-subject" class="ml-2 text-sm text-gray-700">Toda la materia</label>
+                </div>
+                <div class="flex items-center">
+                    <input type="radio" name="apply-scope" id="scope-group" value="group" class="w-4 h-4 text-blue-600 bg-white border-gray-300 focus:ring-blue-500">
+                    <label for="scope-group" class="ml-2 text-sm text-gray-700">Todo el Grupo <span id="group-name-label" class="font-bold text-blue-600"></span></label>
+                </div>
+            </div>
+            <div class="flex flex-col gap-2">
+                <div class="flex justify-end gap-2">
+                    <button id="cancel-room-btn" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded text-gray-700 text-sm">Cancelar</button>
+                    <button id="save-room-btn" class="px-4 py-2 bg-blue-800 hover:bg-blue-900 rounded text-white text-sm font-bold shadow">Guardar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Análisis de Choques -->
+    <div id="conflicts-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex justify-center items-center hidden z-50 backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-lg shadow-2xl w-full max-w-4xl border border-yellow-400 flex flex-col max-h-[85vh] modal-animate">
+            <div class="flex justify-between items-center mb-4 border-b border-gray-200 pb-2">
+                <h3 class="text-2xl font-bold text-gray-800 font-serif">📊 Reporte de Choques</h3>
+                <button id="close-conflicts-btn" class="text-gray-400 hover:text-gray-600 text-2xl font-bold">&times;</button>
+            </div>
+            <div class="overflow-y-auto pr-2 custom-scrollbar flex-1">
+                <table class="w-full text-left text-sm text-gray-600">
+                    <thead class="bg-gray-100 text-xs uppercase text-gray-500 sticky top-0">
+                        <tr>
+                            <th class="p-3 border-b">Tipo</th>
+                            <th class="p-3 border-b">Conflicto A</th>
+                            <th class="p-3 border-b">Conflicto B</th>
+                            <th class="p-3 border-b">Detalle</th>
+                        </tr>
+                    </thead>
+                    <tbody id="conflicts-list" class="divide-y divide-gray-100"></tbody>
+                </table>
+                <p id="no-conflicts-msg" class="text-center text-green-600 font-medium py-10 hidden bg-green-50 rounded mt-4">✨ ¡Excelente! No se detectaron choques de horarios, aulas ni docentes.</p>
+            </div>
+            <div class="mt-4 flex justify-end pt-2 border-t border-gray-100">
+                <button id="close-conflicts-footer-btn" class="px-6 py-2 bg-gray-800 hover:bg-gray-700 rounded text-white font-bold text-sm">Cerrar Reporte</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // Variables globales
+    let scheduleData = {};
+    let selectedSubjects = [];
+    let editingSubjectData = null; 
+    let allTeachers = []; // Para el directorio
+    let selectedTeacherEl = null; // Para control visual de selección
+    
+    // --- CAMBIO DE COLORES: PASTELES ACADÉMICOS (Celestes, Verdes, Cremas, Lilas suaves) ---
+    // Estos colores son mucho más claros para que el texto negro se lea bien
+    const randomColors = [
+        "#e0f2fe", // Celeste muy claro (Sky 100)
+        "#dcfce7", // Verde menta claro (Green 100)
+        "#f3e8ff", // Lila claro (Purple 100)
+        "#ffedd5", // Naranja pastel (Orange 100)
+        "#f1f5f9", // Gris azulado (Slate 100)
+        "#fee2e2", // Rosado claro (Red 100)
+        "#ccfbf1", // Turquesa claro (Teal 100)
+        "#fae8ff", // Fuchsia muy claro
+        "#fef9c3", // Amarillo pálido (Yellow 100)
+        "#e0e7ff"  // Indigo claro (Indigo 100)
+    ];
+
+    document.addEventListener('DOMContentLoaded', () => {
+        // --- Referencias DOM ---
+        const tabsContainer = document.getElementById('tabs-container');
+        const tabContent = document.getElementById('tab-content');
+        const searchBox = document.getElementById('search-box');
+        const excelInput = document.getElementById('excel-input');
+        const fileStatus = document.getElementById('file-status');
+        const horarioPdfWrapper = document.getElementById('horario-pdf'); // Wrapper exclusivo
+        const analyzeConflictsBtn = document.getElementById('analyze-conflicts-btn');
+        // REVISADO: scheduleTbody se define aquí para que esté disponible en todo el scope
+        const scheduleTbody = document.querySelector('#schedule-container tbody');
+        
+        // Modal referencias
+        const roomModal = document.getElementById('room-modal');
+        const roomInput = document.getElementById('room-input');
+        const roomWarning = document.getElementById('room-warning');
+        const groupNameLabel = document.getElementById('group-name-label');
+        const roomModalContent = document.getElementById('room-modal-content');
+
+        // Modal Conflictos
+        const conflictsModal = document.getElementById('conflicts-modal');
+        const conflictsList = document.getElementById('conflicts-list');
+        const noConflictsMsg = document.getElementById('no-conflicts-msg');
+        const closeConflictsBtn = document.getElementById('close-conflicts-btn');
+        const closeConflictsFooterBtn = document.getElementById('close-conflicts-footer-btn');
+
+        // Modal Directorio Docente
+        const teachersDirectoryBtn = document.getElementById('teachers-directory-btn');
+        const teachersModal = document.getElementById('teachers-modal');
+        const closeTeachersBtn = document.getElementById('close-teachers-btn');
+        const teacherSearch = document.getElementById('teacher-search');
+        const teachersListContainer = document.getElementById('teachers-list');
+        const teacherDetailsHeader = document.getElementById('teacher-details-header');
+        const selectedTeacherName = document.getElementById('selected-teacher-name');
+        const teacherSubjectsList = document.getElementById('teacher-subjects-list');
+
+        // Modal Detalle Grupo (NUEVO)
+        const groupDetailsModal = document.getElementById('group-details-modal');
+        const closeGroupDetailsBtn = document.getElementById('close-group-details-btn');
+        const closeGroupDetailsFooterBtn = document.getElementById('close-group-details-footer-btn');
+
+        // Modal Maestro Oferta (NUEVO)
+        const masterOfferBtn = document.getElementById('master-offer-btn');
+        const masterModal = document.getElementById('master-modal');
+        const closeMasterBtn = document.getElementById('close-master-btn');
+        const masterContainer = document.getElementById('master-container');
+        const downloadMasterPdfBtn = document.getElementById('download-master-pdf-btn');
+
+        // --- Utilidades ---
+        const formatTime = (excelTime) => {
+            if (!excelTime) return "";
+            if (typeof excelTime === 'string') return excelTime.substring(0, 5); 
+            if (typeof excelTime === 'number') {
+                const totalSeconds = Math.round(excelTime * 86400);
+                const hours = Math.floor(totalSeconds / 3600);
+                const minutes = Math.floor((totalSeconds % 3600) / 60);
+                return `${String(hours).padStart(2,'0')}:${String(minutes).padStart(2,'0')}`;
+            }
+            return String(excelTime);
+        };
+
+        const getSemesterName = (val) => {
+            const s = String(val).trim().toUpperCase();
+            if (s === '1') return '1er Semestre';
+            if (s === '2') return '2do Semestre';
+            if (s === '3') return '3er Semestre';
+            if (s === '4') return '4to Semestre';
+            if (s === '5') return '5to Semestre';
+            if (s === '6') return '6to Semestre';
+            if (s === '7') return '7mo Semestre';
+            if (s === '8') return '8vo Semestre';
+            if (s === '9') return '9no Semestre';
+            if (s === '10') return '10mo Semestre';
+            if (s === 'T') return 'Talleres';
+            if (s === 'E') return 'Electivas';
+            return !isNaN(s) ? `${s}° Semestre` : (s || 'Varios');
+        };
+
+        const normalizeRowKeys = (row) => {
+            const newRow = {};
+            Object.keys(row).forEach(key => {
+                const cleanKey = key.trim().toUpperCase();
+                newRow[cleanKey] = row[key];
+            });
+            return newRow;
+        };
+
+        // --- DIRECTORIO DOCENTE LÓGICA ---
+        const extractTeachers = () => {
+            const teachersMap = {};
+            for (const semestre in scheduleData) {
+                for (const groupLabel in scheduleData[semestre]) {
+                    const subjects = scheduleData[semestre][groupLabel];
+                    subjects.forEach(sub => {
+                        const tName = sub.teacher && sub.teacher !== 'Por asignar' ? sub.teacher.trim() : 'Sin Asignar';
+                        if (!teachersMap[tName]) teachersMap[tName] = [];
+                        teachersMap[tName].push(sub);
+                    });
+                }
+            }
+            allTeachers = Object.keys(teachersMap).sort().map(name => ({
+                name: name,
+                subjects: teachersMap[name]
+            }));
+        };
+
+        const renderTeacherList = (filterText = '') => {
+            teachersListContainer.innerHTML = '';
+            const lowerFilter = filterText.toLowerCase();
+            const filtered = allTeachers.filter(t => t.name.toLowerCase().includes(lowerFilter));
+            
+            if (filtered.length === 0) {
+                teachersListContainer.innerHTML = '<p class="text-xs text-gray-400 text-center py-4">No se encontraron docentes.</p>';
+                return;
+            }
+
+            filtered.forEach(t => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 rounded transition flex items-center gap-2 border-b border-gray-50 focus:outline-none";
+                btn.innerHTML = `<span class="text-xs bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded font-bold">${t.subjects.length}</span> ${t.name}`;
+                btn.onclick = (e) => {
+                    if(selectedTeacherEl) selectedTeacherEl.classList.remove('bg-indigo-100', 'text-indigo-900', 'font-bold');
+                    e.currentTarget.classList.add('bg-indigo-100', 'text-indigo-900', 'font-bold');
+                    selectedTeacherEl = e.currentTarget;
+                    renderTeacherDetails(t);
+                };
+                teachersListContainer.appendChild(btn);
+            });
+        };
+
+        const renderTeacherDetails = (teacherObj) => {
+            selectedTeacherName.textContent = teacherObj.name;
+            teacherDetailsHeader.classList.remove('hidden');
+            teacherSubjectsList.innerHTML = '';
+
+            if (teacherObj.subjects.length === 0) {
+                teacherSubjectsList.innerHTML = '<p class="text-sm text-gray-500">No tiene materias asignadas.</p>';
+                return;
+            }
+
+            teacherObj.subjects.forEach(sub => {
+                const card = document.createElement('div');
+                card.className = "bg-white p-3 rounded border-l-4 border-indigo-500 shadow-sm hover:shadow transition";
+                
+                const rooms = [...new Set(sub.slots.map(s => s.room).filter(r => r))].join(', ');
+                const roomBadge = rooms ? `<span class="bg-indigo-100 text-indigo-700 text-[10px] px-2 py-0.5 rounded-full font-bold ml-2">Aula: ${rooms}</span>` : '';
+                
+                let scheduleList = '<ul class="mt-2 space-y-1">';
+                sub.slots.forEach(slot => {
+                    if(slot.time.includes('-')) {
+                        scheduleList += `<li class="text-xs text-gray-600 flex items-center gap-2">
+                            <span class="w-16 font-bold text-gray-800">${slot.day}</span>
+                            <span>${slot.time}</span>
+                            ${slot.room ? `<span class="text-[10px] text-gray-400">(${slot.room})</span>` : ''}
+                        </li>`;
+                    }
+                });
+                scheduleList += '</ul>';
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <h5 class="font-bold text-indigo-900 text-sm">${sub.name}</h5>
+                            <p class="text-xs text-gray-500 font-medium mt-0.5">Grupo ${sub.group} • ${sub.semester} ${roomBadge}</p>
+                        </div>
+                        <span class="text-[10px] bg-gray-100 text-gray-500 px-1 rounded border border-gray-200 font-mono">${sub.code}</span>
+                    </div>
+                    ${scheduleList}
+                `;
+                teacherSubjectsList.appendChild(card);
+            });
+        };
+
+        // --- FUNCIÓN PARA ABRIR DETALLE DE GRUPO (NUEVA) ---
+        const openGroupDetails = (groupSubjects, groupTitle) => {
+            const title = document.getElementById('group-details-title');
+            const tbody = document.getElementById('group-details-body');
+            title.textContent = `Detalle del ${groupTitle}`;
+            tbody.innerHTML = '';
+
+            groupSubjects.forEach(sub => {
+                const tr = document.createElement('tr');
+                tr.className = "border-b border-gray-200 hover:bg-gray-50";
+                
+                const rooms = [...new Set(sub.slots.map(s => s.room).filter(r => r))].join(', ');
+                
+                tr.innerHTML = `
+                    <td class="p-3 border-r border-gray-200 font-mono text-xs font-bold text-gray-600">${sub.code}</td>
+                    <td class="p-3 border-r border-gray-200 font-bold text-gray-800 uppercase text-xs">${sub.name}</td>
+                    <td class="p-3 border-r border-gray-200 text-xs text-gray-600 uppercase">${sub.teacher}</td>
+                    <td class="p-3 border-r border-gray-200 text-center font-mono text-xs">${sub.load || '-'}</td>
+                    <td class="p-3 text-center font-bold text-xs font-mono text-gray-800">${rooms || ''}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            groupDetailsModal.classList.remove('hidden');
+        };
+
+        // --- FUNCIONES EXPORTACIÓN TABLA GRUPO (NUEVAS) ---
+        const exportGroupTableToImage = async () => {
+            const element = document.getElementById('group-table-capture-area');
+            if(!element) return;
+            const originalMaxHeight = element.style.maxHeight;
+            const originalOverflow = element.style.overflow;
+            element.style.maxHeight = 'none';
+            element.style.overflow = 'visible';
+
+            try {
+                const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+                const link = document.createElement('a');
+                link.download = 'detalle-grupo.png';
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            } finally {
+                element.style.maxHeight = originalMaxHeight;
+                element.style.overflow = originalOverflow;
+            }
+        };
+
+        const exportGroupTableToPdf = async () => {
+            const { jsPDF } = window.jspdf;
+            const element = document.getElementById('group-table-capture-area');
+            if(!element) return;
+            
+            const originalMaxHeight = element.style.maxHeight;
+            const originalOverflow = element.style.overflow;
+            element.style.maxHeight = 'none';
+            element.style.overflow = 'visible';
+
+            try {
+                const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+                const imgData = canvas.toDataURL("image/png");
+                const pdf = new jsPDF("l", "mm", "a4");
+                const imgProps = pdf.getImageProperties(imgData);
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+                pdf.addImage(imgData, "PNG", 0, 10, pdfWidth, pdfHeight);
+                pdf.save("detalle-grupo.pdf");
+            } finally {
+                element.style.maxHeight = originalMaxHeight;
+                element.style.overflow = originalOverflow;
+            }
+        };
+
+        // --- FUNCIÓN GENERACIÓN VISOR MAESTRO (NUEVO CONCEPTO) ---
+        const openMasterOfferModal = () => {
+            if(Object.keys(scheduleData).length === 0) { alert("Carga el Excel primero."); return; }
+            
+            masterContainer.innerHTML = ''; // Limpiar
+            const semesterKeys = Object.keys(scheduleData).sort((a,b) => {
+                const na = parseInt(a); const nb = parseInt(b);
+                if(!isNaN(na) && !isNaN(nb)) return na - nb;
+                return a.localeCompare(b);
+            });
+
+            // Generar HTML para cada grupo en el visor
+            for (const sem of semesterKeys) {
+                const groupKeys = Object.keys(scheduleData[sem]).sort();
+                for (const grp of groupKeys) {
+                    const groupSubjects = scheduleData[sem][grp];
+                    const pageDiv = document.createElement('div');
+                    pageDiv.className = "master-page"; // Clase para identificar y estilizar cada página
+                    
+                    // Contenido de la página (Mismo que antes, pero inyectado directamente en el DOM visible)
+                    let html = `
+                        <div style="font-family: 'Roboto', sans-serif; color: #000;">
+                            <header style="text-align: center; margin-bottom: 20px; border-bottom: 2px solid #1e1b4b; padding-bottom: 10px;">
+                                <h1 style="color: #1e1b4b; font-size: 24px; font-weight: 900; margin:0;">PLANIFICADOR ACADÉMICO</h1>
+                                <h2 style="color: #6b21a8; font-size: 16px; margin:0;">Facultad de Humanidades – Carrera de Psicología</h2>
+                                <h3 style="color: #374151; font-size: 14px; margin-top: 5px; font-weight: bold; text-transform: uppercase;">
+                                    ${sem} - ${grp}
+                                </h3>
+                            </header>
+                            
+                            <div style="margin-bottom: 20px;">
+                                <table style="width: 100%; border-collapse: collapse; text-align: center; font-size: 10px;">
+                                    <thead>
+                                        <tr style="background-color: #1e1b4b; color: white;">
+                                            <th style="padding: 5px; border: 1px solid #000;">HORA</th>
+                                            <th style="padding: 5px; border: 1px solid #000;">LUNES</th>
+                                            <th style="padding: 5px; border: 1px solid #000;">MARTES</th>
+                                            <th style="padding: 5px; border: 1px solid #000;">MIÉRCOLES</th>
+                                            <th style="padding: 5px; border: 1px solid #000;">JUEVES</th>
+                                            <th style="padding: 5px; border: 1px solid #000;">VIERNES</th>
+                                            <th style="padding: 5px; border: 1px solid #000;">SÁBADO</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                    `;
+
+                    const timeSlots = ["07:00-07:45", "07:45-08:30", "08:30-09:15", "09:15-10:00", "10:00-10:45", "10:45-11:30", "11:30-12:15", "12:15-13:00", "13:00-13:45", "13:45-14:30", "14:30-15:15", "15:15-16:00", "16:00-16:45", "16:45-17:30", "17:30-18:15", "18:15-19:00", "19:00-19:45", "19:45-20:30", "20:30-21:15", "21:15-22:00"];
+                    
+                    timeSlots.forEach(slotText => {
+                        const [startStr, endStr] = slotText.split('-');
+                        const rowStartTime = new Date(`1970-01-01T${startStr}:00`);
+                        const rowEndTime = new Date(`1970-01-01T${endStr}:00`);
+                        
+                        html += `<tr><td style="border: 1px solid #ccc; font-weight: bold; background: #f3f4f6;">${slotText}</td>`;
+                        
+                        ['LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO'].forEach(day => {
+                            let cellContent = "";
+                            let cellColor = "";
+                            const match = groupSubjects.find(sub => 
+                                sub.slots.some(s => {
+                                    if(!s.time.includes('-')) return false;
+                                    const d1 = s.day.toUpperCase().replace('É','E').replace('Á','A').replace('Í','I').replace('Ó','O').replace('Ú','U');
+                                    if(d1 !== day) return false;
+                                    const [sStart, sEnd] = s.time.split('-');
+                                    const subStart = new Date(`1970-01-01T${sStart}:00`);
+                                    const subEnd = new Date(`1970-01-01T${sEnd}:00`);
+                                    return rowStartTime >= subStart && rowEndTime <= subEnd;
+                                })
+                            );
+
+                            if(match) {
+                                const slotInfo = match.slots.find(s => s.day.toUpperCase().includes(day) || day.includes(s.day.toUpperCase()));
+                                const room = slotInfo ? slotInfo.room : '';
+                                const uniqueSubjectNames = [...new Set(groupSubjects.map(s => s.name))];
+                                const colorIndex = uniqueSubjectNames.indexOf(match.name);
+                                cellColor = randomColors[colorIndex % randomColors.length];
+                                cellContent = `
+                                    <div style="font-size: 9px; line-height: 1.1;">
+                                        <div style="font-weight: 800; text-transform: uppercase; margin-bottom: 2px;">${match.name}</div>
+                                        <div style="font-style: italic; color: #444; margin-bottom: 2px;">${match.teacher}</div>
+                                    </div>
+                                `;
+                            }
+                            html += `<td style="border: 1px solid #ccc; background-color: ${cellColor || 'white'}; padding: 2px; height: 35px; vertical-align: middle;">${cellContent}</td>`;
+                        });
+                        html += `</tr>`;
+                    });
+
+                    html += `
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div>
+                                <h4 style="font-weight: bold; color: #1e1b4b; border-bottom: 1px solid #ccc; padding-bottom: 5px; margin-bottom: 10px;">Detalle de Asignaturas</h4>
+                                <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 11px;">
+                                    <thead style="background-color: #bfdbfe; color: #1f2937; font-weight: bold; text-transform: uppercase;">
+                                        <tr>
+                                            <th style="padding: 8px; border: 1px solid #9ca3af;">Sigla</th>
+                                            <th style="padding: 8px; border: 1px solid #9ca3af;">Materia</th>
+                                            <th style="padding: 8px; border: 1px solid #9ca3af;">Docente</th>
+                                            <th style="padding: 8px; border: 1px solid #9ca3af; text-align: center;">Carga Horaria</th>
+                                            <th style="padding: 8px; border: 1px solid #9ca3af; text-align: center;">Aula</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                    `;
+                    
+                    groupSubjects.forEach(sub => {
+                        const rooms = [...new Set(sub.slots.map(s => s.room).filter(r => r))].join(', ');
+                        html += `
+                            <tr>
+                                <td style="padding: 6px; border: 1px solid #e5e7eb; font-family: monospace; font-weight: bold;">${sub.code}</td>
+                                <td style="padding: 6px; border: 1px solid #e5e7eb; font-weight: bold; text-transform: uppercase;">${sub.name}</td>
+                                <td style="padding: 6px; border: 1px solid #e5e7eb; font-style: italic;">${sub.teacher}</td>
+                                <td style="padding: 6px; border: 1px solid #e5e7eb; text-align: center;">${sub.load || '-'}</td>
+                                <td style="padding: 6px; border: 1px solid #e5e7eb; text-align: center; font-weight: bold;">${rooms}</td>
+                            </tr>
+                        `;
+                    });
+
+                    html += `</tbody></table></div></div>`;
+                    pageDiv.innerHTML = html;
+                    masterContainer.appendChild(pageDiv);
+                }
+            }
+            
+            masterModal.classList.remove('hidden');
+        };
+
+        const downloadMasterPDF = async () => {
+            const pages = document.querySelectorAll('.master-page');
+            if(pages.length === 0) return;
+
+            const originalBtnText = downloadMasterPdfBtn.innerText;
+            downloadMasterPdfBtn.disabled = true;
+            
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF("l", "mm", "a4");
+            const pdfPageWidth = pdf.internal.pageSize.getWidth();
+            const pdfPageHeight = pdf.internal.pageSize.getHeight();
+            
+            try {
+                for (let i = 0; i < pages.length; i++) {
+                    const page = pages[i];
+                    downloadMasterPdfBtn.innerText = `Generando pág ${i+1}/${pages.length}...`;
+                    
+                    // Scrollear al elemento para asegurar renderizado si el navegador lo optimiza
+                    page.scrollIntoView();
+                    await new Promise(r => setTimeout(r, 100)); // Pausa render
+
+                    const canvas = await html2canvas(page, { scale: 1.5, useCORS: true, logging: false });
+                    const imgData = canvas.toDataURL('image/jpeg', 0.9);
+                    const imgProps = pdf.getImageProperties(imgData);
+                    
+                    // --- LÓGICA DE ESCALADO "FIT TO PAGE" ---
+                    // Calculamos el ratio para ajustar ancho O alto, lo que sea más restrictivo
+                    const margin = 10;
+                    const availableWidth = pdfPageWidth - (margin * 2);
+                    const availableHeight = pdfPageHeight - (margin * 2);
+                    
+                    const widthRatio = availableWidth / imgProps.width;
+                    const heightRatio = availableHeight / imgProps.height;
+                    
+                    // Usamos el ratio más pequeño para asegurar que TODO quepa (ancho y alto)
+                    const ratio = Math.min(widthRatio, heightRatio);
+                    
+                    const w = imgProps.width * ratio;
+                    const h = imgProps.height * ratio;
+                    
+                    // Centrar en la página
+                    const x = (pdfPageWidth - w) / 2;
+                    const y = (pdfPageHeight - h) / 2;
+
+                    if(i > 0) pdf.addPage();
+                    pdf.addImage(imgData, 'JPEG', x, y, w, h);
+                }
+                pdf.save("Maestro_Oferta_Completo.pdf");
+                alert("✅ Descarga completada.");
+            } catch(e) {
+                console.error(e);
+                alert("Error al descargar: " + e.message);
+            } finally {
+                downloadMasterPdfBtn.innerText = originalBtnText;
+                downloadMasterPdfBtn.disabled = false;
+            }
+        };
+
+        // --- Detección de Choque de Aulas Global ---
+        const checkGlobalRoomConflict = (checkRoom, checkDay, checkTime, excludeContext) => {
+            if (!checkRoom) return null;
+            const [startCheck, endCheck] = checkTime.split('-').map(t => {
+                const [h, m] = t.split(':').map(Number);
+                return h * 60 + m;
+            });
+
+            for (const semestre in scheduleData) {
+                const groups = scheduleData[semestre];
+                for (const groupLabel in groups) {
+                    const subjects = groups[groupLabel];
+                    for (const subject of subjects) {
+                        if (excludeContext.scope === 'group') {
+                            if (subject.group === excludeContext.group && subject.semester === excludeContext.semester) continue;
+                        } else {
+                            if (subject.code === excludeContext.code && subject.group === excludeContext.group && subject.semester === excludeContext.semester) continue;
+                        }
+
+                        for (const slot of subject.slots) {
+                            if (slot.day === checkDay && slot.room && slot.room.trim().toUpperCase() === checkRoom.trim().toUpperCase()) {
+                                const [startSlot, endSlot] = slot.time.split('-').map(t => {
+                                    const [h, m] = t.split(':').map(Number);
+                                    return h * 60 + m;
+                                });
+                                if (startCheck < endSlot && startSlot < endCheck) {
+                                    return subject;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return null;
+        };
+
+        // --- Análisis de Choques Masivo ---
+        const runGlobalAnalysis = () => {
+            const allSessions = [];
+            for (const semestre in scheduleData) {
+                for (const groupLabel in scheduleData[semestre]) {
+                    const subjects = scheduleData[semestre][groupLabel];
+                    subjects.forEach(sub => {
+                        sub.slots.forEach(slot => {
+                            if (!slot.time.includes('-')) return;
+                            const [startStr, endStr] = slot.time.split('-');
+                            const [startH, startM] = startStr.split(':').map(Number);
+                            const [endH, endM] = endStr.split(':').map(Number);
+                            allSessions.push({
+                                id: Math.random().toString(36),
+                                name: sub.name,
+                                group: sub.group,
+                                code: sub.code,
+                                teacher: sub.teacher,
+                                day: slot.day,
+                                startMin: startH * 60 + startM,
+                                endMin: endH * 60 + endM,
+                                room: slot.room ? slot.room.trim().toUpperCase() : null,
+                                timeStr: slot.time
+                            });
+                        });
+                    });
+                }
+            }
+
+            const conflicts = [];
+            for (let i = 0; i < allSessions.length; i++) {
+                for (let j = i + 1; j < allSessions.length; j++) {
+                    const a = allSessions[i];
+                    const b = allSessions[j];
+                    if (a.day !== b.day) continue;
+                    if (a.startMin < b.endMin && b.startMin < a.endMin) {
+                        if (a.code === b.code && a.group === b.group) continue;
+                        let type = null;
+                        let detail = "";
+                        if (a.room && b.room && a.room === b.room) {
+                            type = "AULA";
+                            detail = `Aula ${a.room} ocupada doblemente.`;
+                        } else if (a.teacher && b.teacher && a.teacher !== 'Por asignar' && a.teacher === b.teacher) {
+                            type = "DOCENTE";
+                            detail = `Docente ${a.teacher} tiene dos clases simultáneas.`;
+                        }
+                        if (type) conflicts.push({ type, a, b, detail });
+                    }
+                }
+            }
+
+            conflictsList.innerHTML = '';
+            if (conflicts.length === 0) {
+                noConflictsMsg.classList.remove('hidden');
+            } else {
+                noConflictsMsg.classList.add('hidden');
+                conflicts.sort((x, y) => x.type.localeCompare(y.type));
+                conflicts.forEach(c => {
+                    const row = document.createElement('tr');
+                    row.className = "hover:bg-gray-50 border-b border-gray-100";
+                    let colorClass = "text-gray-600";
+                    if (c.type === "AULA") colorClass = "text-red-600 font-bold";
+                    if (c.type === "DOCENTE") colorClass = "text-orange-500 font-bold";
+                    row.innerHTML = `<td class="p-3 ${colorClass}">${c.type}</td><td class="p-3"><div class="font-bold text-gray-800">${c.a.name}</div><div class="text-xs text-gray-500">Grp: ${c.a.group} | ${c.a.day} ${c.a.timeStr}</div></td><td class="p-3"><div class="font-bold text-gray-800">${c.b.name}</div><div class="text-xs text-gray-500">Grp: ${c.b.group} | ${c.b.day} ${c.b.timeStr}</div></td><td class="p-3 text-xs italic text-gray-500">${c.detail}</td>`;
+                    conflictsList.appendChild(row);
+                });
+            }
+            conflictsModal.classList.remove('hidden');
+        };
+
+        // --- Funciones Lógica de Visualización ---
+        
+        function openRoomModal(subject, slot, slotIndex) {
+            editingSubjectData = { subject, slotIndex };
+            roomModalContent.innerHTML = `<p><span class="text-blue-700 font-bold">Materia:</span> ${subject.name}</p><p><span class="text-blue-700 font-bold">Grupo:</span> ${subject.group}</p><p><span class="text-blue-700 font-bold">Horario:</span> ${slot.day} ${slot.time}</p><p><span class="text-gray-500 text-xs mt-1">Semestre: ${subject.semester}</span></p>`;
+            groupNameLabel.textContent = `${subject.group} (${subject.semester})`;
+            roomInput.value = slot.room || "";
+            document.getElementById('scope-single').checked = true;
+            roomWarning.classList.add('hidden');
+            roomWarning.textContent = '';
+            roomModal.classList.remove('hidden');
+            roomInput.focus();
+        }
+
+        function redrawSchedule() {
+            // Limpieza
+            const cells = scheduleTbody.querySelectorAll('td[data-day]');
+            cells.forEach(cell => {
+                cell.innerHTML = ''; 
+                cell.style.backgroundColor = '';
+                cell.title = '';
+                cell.onclick = null; 
+                delete cell.dataset.subjectCode;
+                delete cell.dataset.subjectName;
+            });
+
+            selectedSubjects.forEach((subject) => {
+                const subjectName = subject.name;
+                const uniqueSubjectNames = [...new Set(selectedSubjects.map(s => s.name))];
+                let colorIndex = uniqueSubjectNames.indexOf(subjectName);
+                // Usamos la nueva paleta pastel
+                const color = randomColors[colorIndex % randomColors.length];
+                
+                subject.slots.forEach((slot, slotIndex) => {
+                    if(!slot.time.includes('-')) return;
+                    const [start, end] = slot.time.split('-');
+                    let current = new Date(`1970-01-01T${start}:00`);
+                    const endTime = new Date(`1970-01-01T${end}:00`);
+                    
+                    while(current < endTime){
+                        const slotStart = current.toTimeString().substring(0,5);
+                        const diaHtml = slot.day.toUpperCase().replace('É','E').replace('Á','A').replace('Í','I').replace('Ó','O').replace('Ú','U');
+                        const cell = scheduleTbody.querySelector(`td[data-day="${diaHtml}"][data-time="${slotStart}"]`);
+                        
+                        if (cell) {
+                            const roomText = slot.room ? `Aula ${slot.room}` : 'Asignar Aula';
+                            // Estructura actualizada para diseño limpio
+                            cell.innerHTML = `
+                                <div class="subject-cell-content w-full h-full flex flex-col justify-center items-center leading-tight p-1 overflow-hidden">
+                                    <span class="subject-name font-black block truncate w-full text-center" style="font-size: 9px; text-transform: uppercase;">${subject.name}</span>
+                                    <span class="subject-teacher text-[8px] opacity-80 block truncate w-full text-center italic mt-0.5">${subject.teacher}</span>
+                                    <span class="room-pill cursor-pointer hover:bg-gray-100 transition">${roomText}</span>
+                                </div>
+                            `;
+                            cell.style.backgroundColor = color;
+                            // CAMBIO IMPORTANTE: Texto oscuro para los colores pasteles
+                            cell.style.color = '#1f2937'; 
+                            cell.title = `${subject.name} - ${subject.teacher}`;
+                            cell.dataset.subjectCode = subject.code;
+                            cell.dataset.subjectName = subject.name;
+                            cell.onclick = () => openRoomModal(subject, slot, slotIndex);
+                        }
+                        current.setMinutes(current.getMinutes() + 45);
+                    }
+                });
+            });
+        }
+
+        function toggleSubject(subject) {
+            const index = selectedSubjects.findIndex(s => s.code === subject.code && s.group === subject.group);
+            if (index > -1) {
+                selectedSubjects.splice(index, 1);
+            } else {
+                 let clash = false;
+                 for (const slot of subject.slots) {
+                    if(!slot.time.includes('-')) continue;
+                    const [start, end] = slot.time.split('-');
+                    let current = new Date(`1970-01-01T${start}:00`);
+                    const endTime = new Date(`1970-01-01T${end}:00`);
+                    
+                    while(current < endTime){
+                        const slotStart = current.toTimeString().substring(0,5);
+                        const diaHtml = slot.day.toUpperCase().replace('É','E').replace('Á','A').replace('Í','I').replace('Ó','O').replace('Ú','U');
+                        const cell = scheduleTbody.querySelector(`td[data-day="${diaHtml}"][data-time="${slotStart}"]`);
+                        
+                        if (cell && cell.dataset.subjectCode) {
+                            if (cell.dataset.subjectCode !== subject.code) {
+                                alert(`¡Choque de horarios!\nLa materia "${subject.name}" (${subject.group}) choca con "${cell.dataset.subjectName}".`);
+                                clash = true;
+                            }
+                        }
+                        if(clash) break;
+                        current.setMinutes(current.getMinutes() + 45);
+                    }
+                    if(clash) break;
+                }
+                if(!clash) selectedSubjects.push(subject);
+            }
+            redrawSchedule();
+            handleSearch(searchBox.value); 
+        }
+
+        function toggleGroupBatch(groupSubjects, removeAll) {
+            if (removeAll) {
+                // Remover todas
+                groupSubjects.forEach(sub => {
+                    selectedSubjects = selectedSubjects.filter(s => !(s.code === sub.code && s.group === sub.group));
+                });
+            } else {
+                // Agregar todas (Verificando choques sin alertar por cada uno)
+                let conflicts = [];
+                let addedCount = 0;
+
+                groupSubjects.forEach(newSub => {
+                    const alreadySelected = selectedSubjects.some(s => s.code === newSub.code && s.group === newSub.group);
+                    if (alreadySelected) return;
+
+                    let hasConflict = false;
+                    // Chequeo de conflicto simple basado en datos (para no depender del DOM lento)
+                    for (const existing of selectedSubjects) {
+                         for (const newSlot of newSub.slots) {
+                             if (!newSlot.time.includes('-')) continue;
+                             const [nH1, nM1] = newSlot.time.split('-')[0].split(':').map(Number);
+                             const [nH2, nM2] = newSlot.time.split('-')[1].split(':').map(Number);
+                             const newStart = nH1 * 60 + nM1;
+                             const newEnd = nH2 * 60 + nM2;
+
+                             for (const existSlot of existing.slots) {
+                                 if (!existSlot.time.includes('-')) continue;
+                                 if (newSlot.day !== existSlot.day) continue;
+
+                                 const [eH1, eM1] = existSlot.time.split('-')[0].split(':').map(Number);
+                                 const [eH2, eM2] = existSlot.time.split('-')[1].split(':').map(Number);
+                                 const existStart = eH1 * 60 + eM1;
+                                 const existEnd = eH2 * 60 + eM2;
+
+                                 // Si hay solapamiento
+                                 if (newStart < existEnd && existStart < newEnd) {
+                                     hasConflict = true;
+                                     break;
+                                 }
+                             }
+                             if(hasConflict) break;
+                         }
+                         if(hasConflict) break;
+                    }
+
+                    if (!hasConflict) {
+                        selectedSubjects.push(newSub);
+                        addedCount++;
+                    } else {
+                        conflicts.push(newSub.name);
+                    }
+                });
+                
+                if (conflicts.length > 0) {
+                    alert(`✅ Se agregaron ${addedCount} materias.\n\n⚠️ No se pudieron agregar por choque de horarios:\n- ${conflicts.join('\n- ')}`);
+                }
+            }
+            redrawSchedule();
+            handleSearch(searchBox.value);
+        }
+
+        function displayContent(dataToDisplay) {
+            tabContent.innerHTML = '';
+             if (!dataToDisplay || Object.keys(dataToDisplay).length === 0) {
+                tabContent.innerHTML = `<p class="text-gray-400 text-center mt-4 text-sm">No se encontraron materias.</p>`;
+                return;
+            }
+
+            const sortedGroupKeys = Object.keys(dataToDisplay).sort();
+
+            for (const groupKey of sortedGroupKeys) {
+                const group = dataToDisplay[groupKey];
+                
+                // --- NUEVO ENCABEZADO DE GRUPO CON BOTÓN "SELECCIONAR TODO" Y "VER TABLA" ---
+                const headerContainer = document.createElement('div');
+                headerContainer.className = "flex justify-between items-center mt-4 border-b border-gray-200 pb-1 sticky top-0 bg-white pt-2 z-10";
+                
+                const groupHeader = document.createElement('h3');
+                groupHeader.className = "font-bold text-sm text-blue-900 uppercase tracking-wide flex-1";
+                groupHeader.textContent = groupKey;
+                
+                // Verificar si todo el grupo ya está seleccionado
+                const isFullGroupSelected = group.every(s => selectedSubjects.some(sel => sel.code === s.code && sel.group === s.group));
+                
+                const buttonsContainer = document.createElement('div');
+                buttonsContainer.className = "flex gap-2";
+
+                // Botón Ver Tabla
+                const viewGroupBtn = document.createElement('button');
+                // CAMBIO COLOR DE BOTON A AZUL
+                viewGroupBtn.className = "text-xs font-bold px-2 py-1 rounded transition bg-blue-100 text-blue-700 hover:bg-blue-200 flex items-center gap-1";
+                viewGroupBtn.innerHTML = "📋 Ver Tabla";
+                viewGroupBtn.title = "Ver detalle de materias";
+                viewGroupBtn.onclick = () => openGroupDetails(group, groupKey);
+
+                // Botón Seleccionar Todo
+                const toggleGroupBtn = document.createElement('button');
+                toggleGroupBtn.className = `text-xs font-bold px-3 py-1 rounded transition ${isFullGroupSelected ? 'bg-red-100 text-red-600 hover:bg-red-200' : 'bg-blue-100 text-blue-700 hover:bg-blue-200'}`;
+                toggleGroupBtn.textContent = isFullGroupSelected ? "Quitar" : "Todo";
+                toggleGroupBtn.onclick = () => toggleGroupBatch(group, isFullGroupSelected);
+                
+                buttonsContainer.appendChild(viewGroupBtn);
+                buttonsContainer.appendChild(toggleGroupBtn);
+
+                headerContainer.appendChild(groupHeader);
+                headerContainer.appendChild(buttonsContainer);
+                tabContent.appendChild(headerContainer);
+                
+                group.forEach(subject => {
+                    const isSelected = selectedSubjects.some(s => s.code === subject.code && s.group === subject.group);
+                    const button = document.createElement('button');
+                    // Aplicamos el nuevo estilo de "tarjeta con borde morado"
+                    button.className = `subject-button w-full text-left p-3 mt-2 ${isSelected ? 'selected' : ''}`;
+                    
+                    const rooms = [...new Set(subject.slots.map(s => s.room).filter(r => r))].join(', ');
+                    const roomInfo = rooms ? `<span class="ml-2 text-[9px] bg-blue-100 text-blue-800 px-1 rounded border border-blue-200">Aula: ${rooms}</span>` : '';
+                    const horarioText = subject.slots.length > 0 
+                        ? subject.slots.map(s => s.day.substring(0,3) + ' ' + s.time).join(', ')
+                        : "Sin horario asignado";
+
+                    button.innerHTML = `
+                        <p class="font-bold text-sm text-gray-800">${subject.name}</p>
+                        <p class="text-xs text-gray-500 mt-1 flex flex-wrap gap-1 items-center">
+                            <span>${subject.teacher}</span>
+                            <span class="bg-gray-100 px-2 py-0.5 rounded text-gray-600 text-[10px] uppercase border border-gray-200">${subject.group}</span>
+                            ${roomInfo}
+                        </p>
+                        <p class="text-[10px] text-gray-400 mt-1 italic">${horarioText}</p>
+                    `;
+                    button.onclick = () => toggleSubject(subject);
+                    tabContent.appendChild(button);
+                });
+            }
+        }
+
+        function handleSearch(searchTerm) {
+            const activeTab = document.querySelector('.tab.active');
+            if(!activeTab) return; 
+            const lowerCaseSearchTerm = searchTerm.toLowerCase();
+            const activeTabKey = activeTab.dataset.tab;
+            if (!lowerCaseSearchTerm) {
+                displayContent(scheduleData[activeTabKey]);
+                return;
+            }
+            const searchResults = {};
+            for (const categoryKey in scheduleData) {
+                for (const groupKey in scheduleData[categoryKey]) {
+                    const group = scheduleData[categoryKey][groupKey];
+                    const filteredSubjects = group.filter(subject =>
+                        subject.name.toLowerCase().includes(lowerCaseSearchTerm) ||
+                        subject.teacher.toLowerCase().includes(lowerCaseSearchTerm) ||
+                        subject.code.toLowerCase().includes(lowerCaseSearchTerm)
+                    );
+                    if (filteredSubjects.length > 0) {
+                        const resultKey = `${categoryKey} - ${groupKey}`;
+                        if (!searchResults[resultKey]) {
+                            searchResults[resultKey] = [];
+                        }
+                        searchResults[resultKey].push(...filteredSubjects);
+                    }
+                }
+            }
+            displayContent(searchResults);
+        }
+
+        function renderTabs() {
+            const keys = Object.keys(scheduleData).sort((a, b) => {
+                const numA = parseInt(a);
+                const numB = parseInt(b);
+                if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+                if (!isNaN(numA)) return -1;
+                if (!isNaN(numB)) return 1;
+                return a.localeCompare(b);
+            });
+
+            tabsContainer.innerHTML = keys.map(key => `
+                <button class="tab px-3 py-1.5 mb-1" data-tab="${key}">${key}</button>
+            `).join('');
+            
+            if (keys.length > 0) {
+                const firstTab = tabsContainer.querySelector('.tab');
+                firstTab.classList.add('active');
+                displayContent(scheduleData[firstTab.dataset.tab]);
+            } else {
+                tabContent.innerHTML = `<p class="text-center text-gray-400 mt-10 italic text-sm">Carga un archivo Excel para ver las materias.</p>`;
+            }
+        }
+
+        function generateTimeGrid() {
+            const uniqueTimeSlots = new Set();
+            Object.values(scheduleData).forEach(semester => {
+                Object.values(semester).forEach(group => {
+                    group.forEach(subject => {
+                        subject.slots.forEach(slot => {
+                            if (!slot.time.includes('-')) return;
+                            const [start, end] = slot.time.split('-');
+                            let current = new Date(`1970-01-01T${start}:00`);
+                            const endTime = new Date(`1970-01-01T${end}:00`);
+                            while(current < endTime){
+                                const slotStart = current.toTimeString().substring(0,5);
+                                current.setMinutes(current.getMinutes() + 45);
+                                const slotEnd = current.toTimeString().substring(0,5);
+                                uniqueTimeSlots.add(`${slotStart}-${slotEnd}`);
+                            }
+                        });
+                    });
+                });
+            });
+
+            if (uniqueTimeSlots.size === 0) {
+                ["07:00-07:45", "07:45-08:30", "08:30-09:15", "09:15-10:00", "10:00-10:45", "10:45-11:30", "11:30-12:15", "12:15-13:00"].forEach(t => uniqueTimeSlots.add(t));
+            }
+
+            const sortedTimeSlots = Array.from(uniqueTimeSlots).sort();
+
+            scheduleTbody.innerHTML = '';
+            sortedTimeSlots.forEach(slotText => {
+                const startTime = slotText.split('-')[0].trim();
+                const row = document.createElement('tr');
+                const cellClass = "py-2 px-1 text-xs border border-gray-200 relative cursor-pointer hover:bg-gray-50 transition-colors";
+                row.innerHTML = `<td class="py-2 px-1 font-bold text-gray-700 text-xs border-r border-gray-300 bg-gray-50">${slotText}</td><td data-day="LUNES" data-time="${startTime}" class="${cellClass}"></td><td data-day="MARTES" data-time="${startTime}" class="${cellClass}"></td><td data-day="MIERCOLES" data-time="${startTime}" class="${cellClass}"></td><td data-day="JUEVES" data-time="${startTime}" class="${cellClass}"></td><td data-day="VIERNES" data-time="${startTime}" class="${cellClass}"></td><td data-day="SABADO" data-time="${startTime}" class="${cellClass}"></td>`;
+                scheduleTbody.appendChild(row);
+            });
+        }
+
+        // --- Procesamiento de Datos ---
+        const processExcel = (data) => {
+            const newScheduleData = {};
+            let rowsProcessed = 0;
+
+            data.forEach(rawRow => {
+                const row = normalizeRowKeys(rawRow);
+                const semestreRaw = row['SEMESTRE'] || row['NIVEL'] || row['XNIVEL'] || 'Varios';
+                const semestre = getSemesterName(semestreRaw);
+                const nombreMateria = row['ASIGNATURA'] || row['MATERIA'] || row['NOMBRE'];
+                const codigo = row['SIGLA'] || row['CODIGO'] || 'S/C';
+                const grupo = row['GRUPO'] || row['GR'] || 'A';
+                const docente = row['DOCENTE'] || row['PROFESOR'] || 'Por asignar';
+                // Añadido: Extracción de carga horaria
+                const carga = row['CARGA HORARIA'] || row['CARGA'] || row['HORAS'] || '';
+
+                if (!nombreMateria) return; 
+
+                const grupoLabel = `Grupo ${grupo}`;
+                if (!newScheduleData[semestre]) newScheduleData[semestre] = {};
+                if (!newScheduleData[semestre][grupoLabel]) newScheduleData[semestre][grupoLabel] = [];
+
+                const slots = [];
+                const extractSlot = (diaKey, inicioKey, finKey, aulaKey) => {
+                    const dia = row[diaKey];
+                    const inicio = row[inicioKey];
+                    const fin = row[finKey];
+                    const aula = row[aulaKey] || "";
+                    if (dia && inicio && fin) {
+                        const start = formatTime(inicio);
+                        const end = formatTime(fin);
+                        if(start.includes(':') && end.includes(':')) {
+                            slots.push({ day: dia.trim().toUpperCase(), time: `${start}-${end}`, room: String(aula).trim() });
+                        }
+                    }
+                };
+
+                extractSlot('DIA 1', 'INICIO', 'FIN', 'AULA');
+                extractSlot('DIA 1', 'INICIO 1', 'FIN 1', 'AULA 1');
+                extractSlot('DIA 2', 'INICIO 2', 'FIN 2', 'AULA 2');
+                extractSlot('DIA 3', 'INICIO 3', 'FIN 3', 'AULA 3');
+                extractSlot('DIA 4', 'INICIO 4', 'FIN 4', 'AULA 4');
+
+                let existingSubject = newScheduleData[semestre][grupoLabel].find(s => s.code === codigo && s.group === grupo);
+                if (existingSubject) {
+                    existingSubject.slots.push(...slots);
+                } else {
+                    newScheduleData[semestre][grupoLabel].push({
+                        name: nombreMateria,
+                        teacher: docente,
+                        group: grupo,
+                        code: codigo,
+                        semester: semestre, 
+                        load: carga, // Guardar la carga horaria
+                        slots: slots 
+                    });
+                }
+                rowsProcessed++;
+            });
+            return newScheduleData;
+        };
+
+        const mergeScheduleData = (target, source) => {
+            for (const semestre in source) {
+                if (!target[semestre]) {
+                    target[semestre] = source[semestre];
+                } else {
+                    for (const grupo in source[semestre]) {
+                        if (!target[semestre][grupo]) {
+                            target[semestre][grupo] = source[semestre][grupo];
+                        } else {
+                            source[semestre][grupo].forEach(newItem => {
+                                const exists = target[semestre][grupo].some(existing => existing.code === newItem.code && existing.group === newItem.group);
+                                if (!exists) target[semestre][grupo].push(newItem);
+                            });
+                        }
+                    }
+                }
+            }
+        };
+
+        const saveRoom = () => {
+             if (editingSubjectData) {
+                const newRoom = roomInput.value.trim();
+                const { subject, slotIndex } = editingSubjectData;
+                const affectedSlot = subject.slots[slotIndex];
+                const scope = document.querySelector('input[name="apply-scope"]:checked').value;
+                let slotsToCheck = [];
+                let subjectsToUpdate = [];
+
+                if (scope === 'group') {
+                    let targetSubjects = null;
+                    if (scheduleData[subject.semester]) {
+                        if (scheduleData[subject.semester][`Grupo ${subject.group}`]) {
+                            targetSubjects = scheduleData[subject.semester][`Grupo ${subject.group}`];
+                        }
+                    }
+                    if (targetSubjects) {
+                        subjectsToUpdate = targetSubjects;
+                        targetSubjects.forEach(sub => { slotsToCheck.push(...sub.slots); });
+                    }
+                } else if (scope === 'subject') {
+                    subjectsToUpdate = [subject];
+                    slotsToCheck = subject.slots;
+                } else {
+                    subjectsToUpdate = [subject];
+                    slotsToCheck = [affectedSlot];
+                }
+
+                if (newRoom) {
+                    for (const s of slotsToCheck) {
+                        const excludeContext = { code: subject.code, group: subject.group, semester: subject.semester, scope: scope };
+                        const conflictSubject = checkGlobalRoomConflict(newRoom, s.day, s.time, excludeContext);
+                        if (conflictSubject) {
+                            const msg = `⚠️ ¡Choque de Aulas Detectado!\n\nEl aula "${newRoom}" ya está ocupada por:\nMateria: ${conflictSubject.name}\nGrupo: ${conflictSubject.group} (${conflictSubject.semester})\nHorario: ${s.day} ${s.time}\n\n¿Deseas guardar de todos modos?`;
+                            if (!confirm(msg)) return;
+                            break;
+                        }
+                    }
+                }
+
+                if (scope === 'group') {
+                    subjectsToUpdate.forEach(sub => { sub.slots.forEach(s => s.room = newRoom); });
+                } else if (scope === 'subject') {
+                    subject.slots.forEach(s => s.room = newRoom);
+                } else {
+                    subject.slots[slotIndex].room = newRoom;
+                }
+
+                redrawSchedule();
+                handleSearch(searchBox.value);
+                roomModal.classList.add('hidden');
+            }
+        };
+
+        // --- FUNCIONALIDAD DE EXPORTACIÓN (MODO IMPRESIÓN / PDF) ---
+        
+        // 1. Preparar la vista (Activamos la clase especial en el contenedor)
+        const prepareExportView = () => {
+            // Guardamos estilos originales
+            const originalWidth = horarioPdfWrapper.style.width;
+            const originalOverflow = horarioPdfWrapper.style.overflow;
+            
+            // Forzamos que el contenedor se expanda al máximo contenido para la foto
+            // Esto es CRÍTICO para que html2canvas capture las columnas de la derecha (Sábado)
+            horarioPdfWrapper.style.width = "fit-content"; 
+            horarioPdfWrapper.style.overflow = "visible"; 
+
+            horarioPdfWrapper.classList.add('export-mode');
+            
+            // Ocultar filas vacías
+            const rows = horarioPdfWrapper.querySelectorAll('tbody tr');
+            const hiddenRows = [];
+            rows.forEach(row => {
+                let hasSubject = false;
+                // Verificar si hay divs de materia (que tienen la clase subject-cell-content)
+                const subjectDivs = row.querySelectorAll('.subject-cell-content');
+                if (subjectDivs.length > 0) hasSubject = true;
+                
+                if (!hasSubject) {
+                    row.style.display = 'none';
+                    hiddenRows.push(row);
+                }
+            });
+
+            return { hiddenRows, originalWidth, originalOverflow };
+        };
+
+        // 2. Restaurar la vista
+        const restoreExportView = (backup) => {
+            horarioPdfWrapper.classList.remove('export-mode');
+            
+            // Restaurar estilos de ancho y scroll
+            horarioPdfWrapper.style.width = backup.originalWidth;
+            horarioPdfWrapper.style.overflow = backup.originalOverflow;
+
+            backup.hiddenRows.forEach(r => r.style.display = '');
+        };
+
+        const exportToPdf = async () => {
+            const { jsPDF } = window.jspdf;
+            const backup = prepareExportView(); // Activa estilos limpios y expande celdas
+
+            try {
+                // Captura con html2canvas
+                const canvas = await html2canvas(horarioPdfWrapper, {
+                    scale: 2, // Buena calidad
+                    useCORS: true,
+                    scrollX: 0,
+                    scrollY: -window.scrollY // Vital para evitar recortes
+                });
+
+                const imgData = canvas.toDataURL("image/png");
+                const pdf = new jsPDF("l", "mm", "a4"); // Landscape
+                
+                const pageWidth = pdf.internal.pageSize.getWidth();
+                const pageHeight = pdf.internal.pageSize.getHeight();
+                
+                // Ajustar imagen
+                const imgWidth = pageWidth - 20; // Márgenes
+                const imgHeight = (canvas.height * imgWidth) / canvas.width;
+                
+                let heightLeft = imgHeight;
+                let position = 10; 
+
+                // Primera página
+                pdf.addImage(imgData, "PNG", 10, position, imgWidth, imgHeight);
+                heightLeft -= (pageHeight - 20);
+
+                // Páginas extra si es muy largo
+                while (heightLeft > 0) {
+                    position = heightLeft - imgHeight; 
+                    pdf.addPage();
+                    pdf.addImage(imgData, "PNG", 10, - (pageHeight - 20) + 10, imgWidth, imgHeight); 
+                    heightLeft -= pageHeight;
+                }
+
+                pdf.save("horario-academico.pdf");
+
+            } catch (err) {
+                console.error("Error PDF:", err);
+                alert("Error al generar PDF.");
+            } finally {
+                restoreExportView(backup);
+            }
+        };
+
+        const exportToImage = async () => {
+            const backup = prepareExportView(); 
+            try {
+                const canvas = await html2canvas(horarioPdfWrapper, {
+                    scale: 2,
+                    useCORS: true,
+                    scrollX: 0,
+                    scrollY: -window.scrollY
+                });
+
+                const link = document.createElement('a');
+                link.download = 'mi-horario.png';
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            } finally {
+                restoreExportView(backup);
+            }
+        };
+
+        // UI Event Listeners
+        document.getElementById('cancel-room-btn').addEventListener('click', () => roomModal.classList.add('hidden'));
+        document.getElementById('save-room-btn').addEventListener('click', saveRoom);
+        analyzeConflictsBtn.addEventListener('click', runGlobalAnalysis);
+        closeConflictsBtn.addEventListener('click', () => conflictsModal.classList.add('hidden'));
+        closeConflictsFooterBtn.addEventListener('click', () => conflictsModal.classList.add('hidden'));
+        
+        // Directorio Docente Listeners
+        teachersDirectoryBtn.addEventListener('click', () => {
+            extractTeachers();
+            renderTeacherList();
+            teachersModal.classList.remove('hidden');
+        });
+        closeTeachersBtn.addEventListener('click', () => teachersModal.classList.add('hidden'));
+        teacherSearch.addEventListener('input', (e) => renderTeacherList(e.target.value));
+
+        // Group Details Listeners
+        closeGroupDetailsBtn.addEventListener('click', () => groupDetailsModal.classList.add('hidden'));
+        closeGroupDetailsFooterBtn.addEventListener('click', () => groupDetailsModal.classList.add('hidden'));
+        
+        // Group Details Export Listeners
+        document.getElementById('export-group-img-btn').addEventListener('click', exportGroupTableToImage);
+        document.getElementById('export-group-pdf-btn').addEventListener('click', exportGroupTableToPdf);
+
+        // MAESTRO DE OFERTA LISTENER (NUEVO VISOR)
+        masterOfferBtn.addEventListener('click', openMasterOfferModal);
+        closeMasterBtn.addEventListener('click', () => masterModal.classList.add('hidden'));
+        downloadMasterPdfBtn.addEventListener('click', downloadMasterPDF);
+
+        excelInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const data = new Uint8Array(event.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                scheduleData = {};
+                workbook.SheetNames.forEach(sheetName => {
+                    const worksheet = workbook.Sheets[sheetName];
+                    const jsonData = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+                    if (jsonData.length > 0) {
+                        const sheetData = processExcel(jsonData);
+                        mergeScheduleData(scheduleData, sheetData);
+                    }
+                });
+                if (Object.keys(scheduleData).length === 0) { alert("Error: Excel sin datos válidos."); return; }
+                selectedSubjects = [];
+                generateTimeGrid();
+                renderTabs();
+                redrawSchedule();
+                fileStatus.classList.remove('hidden');
+                fileStatus.textContent = `Cargado: ${Object.keys(scheduleData).length} semestres.`;
+                analyzeConflictsBtn.classList.remove('hidden');
+                teachersDirectoryBtn.classList.remove('hidden'); // Mostrar botón docentes
+                masterOfferBtn.classList.remove('hidden'); // Mostrar botón maestro
+            };
+            reader.readAsArrayBuffer(file);
+        });
+        document.getElementById('download-template-btn').addEventListener('click', () => {
+            const templateData = [{ "PLAN": "148-2", "SIGLA": "BIO 141", "ASIGNATURA": "BIOPSICOLOGÍA", "GRUPO": "1A", "SEMESTRE": "1", "DOCENTE": "AGUILERA HURTADO", "DIA 1": "LUNES", "INICIO": "10:00:00", "FIN": "11:30:00", "AULA": "201", "DIA 2": "JUEVES", "INICIO 2": "10:00:00", "FIN 2": "11:30:00", "AULA 2": "LAB-1", "DIA 3": "", "INICIO 3": "", "FIN 3": "", "AULA 3": "", "DIA 4": "", "INICIO 4": "", "FIN 4": "", "AULA 4": "", "CARGA HORARIA": "32" }];
+            const ws = XLSX.utils.json_to_sheet(templateData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Hoja1");
+            XLSX.writeFile(wb, "plantilla_correcta.xlsx");
+        });
+        tabsContainer.addEventListener('click', (e) => {
+            if(e.target.classList.contains('tab')) {
+                tabsContainer.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                e.target.classList.add('active');
+                handleSearch(searchBox.value);
+            }
+        });
+        searchBox.addEventListener('input', () => handleSearch(searchBox.value));
+        document.getElementById('clear-all-btn').addEventListener('click', () => { if(confirm('¿Borrar todo?')) { selectedSubjects = []; redrawSchedule(); handleSearch(searchBox.value); } });
+        document.getElementById('save-btn').addEventListener('click', () => { localStorage.setItem('miHorario', JSON.stringify(selectedSubjects)); alert('¡Guardado!'); });
+        document.getElementById('load-btn').addEventListener('click', () => {
+            const saved = localStorage.getItem('miHorario');
+            if(saved) {
+                if(Object.keys(scheduleData).length === 0) { alert("Carga el Excel primero."); return; }
+                selectedSubjects = JSON.parse(saved);
+                redrawSchedule();
+                alert('¡Cargado!');
+            }
+        });
+        document.getElementById('export-img-btn').addEventListener('click', exportToImage);
+        document.getElementById('export-pdf-btn').addEventListener('click', exportToPdf);
+    });
+    </script>
+</body>
+</html>
